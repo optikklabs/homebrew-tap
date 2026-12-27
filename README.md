@@ -1,38 +1,12 @@
-# Optikk Homebrew Tap
+# homebrew-tap
 
-Homebrew tap for the [`optikk`](https://github.com/optikklabs/optikk) CLI on macOS and Linux.
-
-## Installation
-
-### Tap first, then install
+Homebrew tap for [`optikk`](https://github.com/optikklabs/optikk) (macOS & Linux).
 
 ```bash
 brew tap optikklabs/tap
 brew install optikklabs/tap/optikk
 ```
 
-### Install directly
+Upgrade: `brew upgrade optikklabs/tap/optikk` · Uninstall: `brew uninstall optikk`.
 
-```bash
-brew install optikklabs/tap/optikk
-```
-
-### Using Brewfile
-
-```ruby
-tap "optikklabs/tap"
-brew "optikklabs/tap/optikk"
-```
-
-## Usage
-
-```bash
-brew upgrade optikklabs/tap/optikk
-brew uninstall optikk
-```
-
-Shell completions for `bash`, `zsh`, and `fish` are installed automatically.
-
-## Releases
-
-`Formula/optikk.rb` is updated by [`.github/workflows/update-optikk-formula.yml`](.github/workflows/update-optikk-formula.yml), which verifies the release checksum manifest against its keyless Cosign v3 signature bundle before committing updated SHA-256 digests.
+`Formula/optikk.rb` is auto-updated on release with Cosign v3 checksum verification.
