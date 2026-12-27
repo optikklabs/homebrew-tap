@@ -5,21 +5,21 @@ class Optikk < Formula
 
   on_macos do
     if Hardware::CPU.arm?
-      url "https://github.com/optikklabs/optikk/releases/download/v1.2.0/optikk_1.2.0_darwin_arm64.tar.gz"
-      sha256 "d4fdb082c1f4282c49eb30b1482e1727688afd61ee8b4eb03c42d3288d5dbf12"
+      url "https://github.com/optikklabs/optikk/releases/download/v1.3.0/optikk_1.3.0_darwin_arm64.tar.gz"
+      sha256 "3316d79895f11d7b5469d6893666c5291678efc4ca241f5e75ad267aad14b3ae"
     else
-      url "https://github.com/optikklabs/optikk/releases/download/v1.2.0/optikk_1.2.0_darwin_amd64.tar.gz"
-      sha256 "ee3b80f0f22b59616c2e0fd5cabe518b6dee611e47edab7137e39f4266cc1005"
+      url "https://github.com/optikklabs/optikk/releases/download/v1.3.0/optikk_1.3.0_darwin_amd64.tar.gz"
+      sha256 "32cabc11f2e32fead50b118808b06a99a83253b0bb2baa4d95ba8ac14fb89615"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
-      url "https://github.com/optikklabs/optikk/releases/download/v1.2.0/optikk_1.2.0_linux_arm64.tar.gz"
-      sha256 "89edf0c6940d7a34f644d7324a5e7b3201f21833f248f1ef123c3e4abad3638b"
+      url "https://github.com/optikklabs/optikk/releases/download/v1.3.0/optikk_1.3.0_linux_arm64.tar.gz"
+      sha256 "5ca770433aa753becd95e9c3ba89888022c8a2788f34e1fdb733613b08e4558e"
     else
-      url "https://github.com/optikklabs/optikk/releases/download/v1.2.0/optikk_1.2.0_linux_amd64.tar.gz"
-      sha256 "577c24c4b94cec804467d99c1a341dba7159d9591bf5fe188768b2331cb29439"
+      url "https://github.com/optikklabs/optikk/releases/download/v1.3.0/optikk_1.3.0_linux_amd64.tar.gz"
+      sha256 "a97cb9d85549ca085169ec46a786ba96f5558480e04270ce617cbda3e77c28fa"
     end
   end
 
