@@ -1,0 +1,185 @@
+name: Update optikk formula
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "optikk version without leading v (defaults to latest release)"
+        required: false
+        type: string
+
+concurrency:
+  group: update-optikk-formula
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  OPTIKK_REPO: optikklabs/optikk
+  FORMULA_FILE: Formula/optikk.rb
+  COSIGN_OIDC_ISSUER: https://token.actions.githubusercontent.com
+  COSIGN_IDENTITY_REGEXP: '^https://github\.com/optikklabs/optikk/\.github/workflows/release\.yml@refs/tags/v[0-9]'
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+
+      - name: Resolve release
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REQUESTED_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+
+          requested="${REQUESTED_VERSION#v}"
+          if [[ -n "$requested" ]]; then
+            tag="v${requested}"
+          else
+            tag="$(gh release view --repo "$OPTIKK_REPO" --json tagName --jq .tagName)"
+          fi
+
+          version="${tag#v}"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Unsupported optikk release version: $version" >&2
+            exit 1
+          fi
+
+          current_version="$(grep -m 1 'releases/download/v' "$FORMULA_FILE" | sed -E 's|.*releases/download/v([^/]+)/.*|\1|')"
+          if [[ -z "$current_version" ]]; then
+            echo "Could not determine current version from $FORMULA_FILE" >&2
+            exit 1
+          fi
+
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "current_version=$current_version"
+          } >> "$GITHUB_OUTPUT"
+
+          if [[ "$version" == "$current_version" ]]; then
+            echo "needs_update=false" >> "$GITHUB_OUTPUT"
+            echo "$FORMULA_FILE is already at v${version}."
+          else
+            echo "needs_update=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download and verify checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          checksums="optikk_${VERSION}_checksums.txt"
+          bundle="${checksums}.sigstore.json"
+          mkdir -p /tmp/optikk-release
+
+          gh release download "$TAG" \
+            --repo "$OPTIKK_REPO" \
+            --dir /tmp/optikk-release \
+            --pattern "$checksums" \
+            --pattern "$bundle" \
+            --clobber
+
+          cosign verify-blob \
+            --bundle "/tmp/optikk-release/${bundle}" \
+            --certificate-oidc-issuer "$COSIGN_OIDC_ISSUER" \
+            --certificate-identity-regexp "$COSIGN_IDENTITY_REGEXP" \
+            "/tmp/optikk-release/${checksums}"
+
+      - name: Update formula
+        if: steps.release.outputs.needs_update == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          python3 - <<'PY'
+          import os, pathlib, re
+
+          version = os.environ["VERSION"]
+          checksums_path = pathlib.Path(f"/tmp/optikk-release/optikk_{version}_checksums.txt")
+          sha_map = {}
+          for line in checksums_path.read_text().splitlines():
+              parts = line.split()
+              if len(parts) == 2 and re.fullmatch(r"[0-9a-f]{64}", parts[0]):
+                  sha_map[parts[1]] = parts[0]
+
+          required = {
+              "darwin_arm64": f"optikk_{version}_darwin_arm64.tar.gz",
+              "darwin_amd64": f"optikk_{version}_darwin_amd64.tar.gz",
+              "linux_arm64": f"optikk_{version}_linux_arm64.tar.gz",
+              "linux_amd64": f"optikk_{version}_linux_amd64.tar.gz",
+          }
+          missing = [name for name in required.values() if name not in sha_map]
+          if missing:
+              raise SystemExit(f"Missing checksums for: {', '.join(missing)}")
+
+          formula = f'''class Optikk < Formula
+            desc "Query and operate the Optikk observability stack"
+            homepage "https://optikk.in"
+            license "Apache-2.0"
+
+            on_macos do
+              if Hardware::CPU.arm?
+                url "https://github.com/optikklabs/optikk/releases/download/v{version}/{required["darwin_arm64"]}"
+                sha256 "{sha_map[required["darwin_arm64"]]}"
+              else
+                url "https://github.com/optikklabs/optikk/releases/download/v{version}/{required["darwin_amd64"]}"
+                sha256 "{sha_map[required["darwin_amd64"]]}"
+              end
+            end
+
+            on_linux do
+              if Hardware::CPU.arm?
+                url "https://github.com/optikklabs/optikk/releases/download/v{version}/{required["linux_arm64"]}"
+                sha256 "{sha_map[required["linux_arm64"]]}"
+              else
+                url "https://github.com/optikklabs/optikk/releases/download/v{version}/{required["linux_amd64"]}"
+                sha256 "{sha_map[required["linux_amd64"]]}"
+              end
+            end
+
+            def install
+              bin.install "optikk"
+              generate_completions_from_executable(bin/"optikk", "completion")
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{{bin}}/optikk version")
+              assert_path_exists bash_completion/"optikk"
+              assert_path_exists zsh_completion/"_optikk"
+              assert_path_exists fish_completion/"optikk.fish"
+            end
+          end
+          '''
+          pathlib.Path(os.environ["FORMULA_FILE"]).write_text(formula)
+          PY
+
+          ruby -c "$FORMULA_FILE"
+
+      - name: Commit and push
+        if: steps.release.outputs.needs_update == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          if git diff --quiet -- "$FORMULA_FILE"; then
+            echo "No formula changes to commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$FORMULA_FILE"
+          git commit -m "optikk ${VERSION}"
+          git push origin main

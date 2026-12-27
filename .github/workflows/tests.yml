@@ -1,0 +1,38 @@
+name: Test formula
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Formula/**"
+      - ".github/workflows/tests.yml"
+  pull_request:
+    paths:
+      - "Formula/**"
+      - ".github/workflows/tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c # main
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Link local checkout as tap
+        run: |
+          tap_dir="$(brew --repository)/Library/Taps/optikklabs/homebrew-tap"
+          mkdir -p "$(dirname "$tap_dir")"
+          rm -rf "$tap_dir"
+          ln -s "$GITHUB_WORKSPACE" "$tap_dir"
+      - name: Install, test, and audit formula
+        run: |
+          brew install --formula optikklabs/tap/optikk
+          brew test optikklabs/tap/optikk
+          brew audit --strict --formula optikklabs/tap/optikk
